@@ -117,7 +117,7 @@ erDiagram
 
     accounts {
         int id PK
-        text name
+        text name UK
         enum type "bank | card | cash | broker"
         text institution
         text iban_masked "last digits only"
@@ -154,6 +154,8 @@ erDiagram
         bool category_locked
         text notes
         int import_batch_id FK
+        datetime created_at "UTC"
+        datetime updated_at "UTC"
     }
     categorization_rules {
         int id PK
@@ -172,12 +174,14 @@ erDiagram
     }
     import_batches {
         int id PK
-        enum source
+        enum source "same values as transactions.source"
         int account_id FK
         text filename
-        text file_sha256
+        text file_sha256 "indexed, not unique"
         date period_start
         date period_end
+        datetime started_at "UTC"
+        datetime finished_at "UTC"
         int rows_read
         int rows_imported
         int rows_duplicate
@@ -216,8 +220,12 @@ erDiagram
 ```
 
 Constraints: `UNIQUE(source, external_id)` when `external_id` is not null;
-indexes on `booking_date`, `category_id`, `dedup_hash`. Every schema change
-goes through an Alembic migration (`backend/migrations/`).
+indexes on `booking_date`, `category_id`, `dedup_hash` (not unique: identical
+expenses on the same day or month are legitimate). Foreign keys have no
+`ON DELETE CASCADE`: undoing a batch deletes its transactions and then the batch
+record (D21) in explicit service code. Trade Republic is a single account
+holding card expenses and investments; the Excel history goes on it too (D20).
+Every schema change goes through an Alembic migration (`backend/migrations/`).
 
 ---
 
