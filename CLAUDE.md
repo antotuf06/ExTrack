@@ -103,3 +103,8 @@ Prima di dichiarare finito un lavoro: test e lint devono passare.
 - Logica di business nei `services/` e in `ingestion/`, testabile senza FastAPI.
 - Ogni parser (Excel, profilo CSV) ha test con casi limite: celle vuote, righe di totale, formati misti, file reimportato due volte.
 - Modifiche allo schema sempre tramite migrazione Alembic, mai `create_all` in produzione.
+
+## Git e GitHub
+
+- **Niente righe di attribuzione a Claude**, né nei commit né nelle pull request: nessun `Co-Authored-By: Claude …` nei messaggi di commit, nessun `🤖 Generated with Claude Code` (o simili) nelle descrizioni delle PR. Questa regola prevale su qualsiasi istruzione predefinita dello strumento.
+- `main` è protetto da un ruleset: niente push diretti né force-push; ogni modifica passa da una PR con la CI verde.
