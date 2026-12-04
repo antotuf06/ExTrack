@@ -108,3 +108,56 @@ Prima di dichiarare finito un lavoro: test e lint devono passare.
 
 - **Niente righe di attribuzione a Claude**, né nei commit né nelle pull request: nessun `Co-Authored-By: Claude …` nei messaggi di commit, nessun `🤖 Generated with Claude Code` (o simili) nelle descrizioni delle PR. Questa regola prevale su qualsiasi istruzione predefinita dello strumento.
 - `main` è protetto da un ruleset: niente push diretti né force-push; ogni modifica passa da una PR con la CI verde.
+
+## Code review (`/code-review`)
+
+Scopo della review: **impedire che entrino in `main` problemi seri**, non rendere il codice perfetto. Una review che trova dieci pignolerie e nessun bug ha fatto perdere tempo. Queste regole valgono per ogni review di una PR di questo progetto, chiunque la lanci.
+
+### Livello di review
+
+- Si usano soprattutto **`low`** e **`medium`**:
+  - `low` per le PR piccole o a basso rischio (documentazione, configurazione, ritocchi limitati);
+  - `medium` per le normali PR con codice nuovo o modificato.
+- **`high` solo per le PR molto importanti**, dove un errore costa caro: per esempio schema del database e migrazioni, sicurezza e accesso, pipeline di ingestione e deduplicazione. Nel dubbio si sceglie `medium`.
+
+### Come classificare ciò che si trova
+
+Ogni osservazione va in una sola di queste categorie:
+
+1. **Bloccante.** Va corretto prima del merge. Rientrano qui:
+   - bug e comportamenti sbagliati;
+   - violazioni delle regole di dominio, di sicurezza e privacy o delle convenzioni di questo file;
+   - scostamenti dal design non concordati;
+   - test, lint o CI che non passano;
+   - logica nuova senza i test richiesti.
+2. **Minore.** Va segnalato, ma **non blocca** la PR: nomi poco chiari, leggibilità, commenti, piccole semplificazioni, test in più utili ma non indispensabili.
+3. **Fuori dalla PR.** Problemi nel codice che la PR non tocca, oppure correzioni che richiederebbero lavoro ben oltre lo scopo della PR. **Non si correggono nella PR**: si scrivono come **issue da creare**, con titolo, descrizione, file coinvolti e motivo. L'issue si apre su GitHub solo dopo l'ok del committente.
+
+**Non si segnala:** ciò che ruff controlla già, i gusti personali di stile e gli scenari puramente ipotetici. Se non si riesce a dire concretamente che cosa andrebbe storto, non è un problema da riportare.
+
+### I giri di review
+
+Un **giro** è una review completa della PR, seguita dalle eventuali correzioni.
+
+- **Primo giro: si controlla tutto.** Si legge tutto il codice nuovo o modificato dalla PR rispetto a `main` e si verifica che rispetti **tutte** le indicazioni del progetto: questo file e le sezioni pertinenti del design (`docs/design-dashboard-spese.md`, vedi la tabella in cima).
+- **Dal secondo giro: solo ciò che è cambiato.** Si controlla solo ciò che è stato aggiunto o modificato **dopo il giro precedente**, cioè il diff dall'ultimo commit già revisionato. Non si riguarda tutta la PR e non si riaprono punti già discussi. Si verifica soprattutto che le correzioni risolvano davvero i problemi segnalati, senza introdurne di nuovi.
+- **Al massimo tre giri.** Se dopo il terzo giro restano problemi bloccanti, **non si fa un quarto giro**. Ci si ferma e si riassume al committente cosa resta aperto, perché è ancora bloccante e quali opzioni ci sono. Si decide insieme come procedere.
+
+### Esito di ogni giro
+
+- **Ci sono problemi bloccanti:** si correggono e si passa al giro successivo, entro il limite di tre.
+- **Ci sono solo problemi minori:** si correggono quelli che costano poco (poche righe, nessun rischio, nessuna riprogettazione). Gli altri restano annotati nella review. In entrambi i casi **la PR si approva comunque**.
+- **Nessun problema:** la PR si approva.
+
+Siccome GitHub non permette all'autore di approvare la propria PR, "approvare" vuol dire dichiarare esplicitamente nel resoconto che la PR è pronta per il merge. Il merge resta al committente.
+
+### Formato del resoconto
+
+Il resoconto di ogni giro ha quattro parti, in quest'ordine. Le parti vuote si scrivono come "nessuno":
+
+1. numero del giro e livello usato;
+2. problemi bloccanti;
+3. problemi minori;
+4. issue da creare;
+
+e, in chiusura, l'esito: **approvata**, **altro giro**, oppure **da discutere** se si è al terzo giro e restano problemi bloccanti.
