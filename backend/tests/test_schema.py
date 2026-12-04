@@ -15,7 +15,7 @@ from sqlalchemy.exc import IntegrityError, StatementError
 from sqlalchemy.orm import Session
 
 from backend.app.config import PROJECT_ROOT, get_settings, load_source_config
-from backend.app.db import create_db_engine
+from backend.app.db import create_db_engine, get_engine
 from backend.app.models import Account, Category, ImportBatch, Transaction
 from backend.app.models.enums import TransactionSource
 
@@ -27,8 +27,10 @@ def alembic_cfg(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Con
     """Alembic config pointed at an empty SQLite file in tmp_path (env.py reads settings)."""
     monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "test.sqlite"))
     get_settings.cache_clear()
+    get_engine.cache_clear()
     yield Config(str(PROJECT_ROOT / "alembic.ini"))
     get_settings.cache_clear()
+    get_engine.cache_clear()
 
 
 @pytest.fixture

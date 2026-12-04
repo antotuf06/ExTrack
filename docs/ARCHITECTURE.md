@@ -226,7 +226,8 @@ not null (D24); indexes on `booking_date`, `category_id`, `dedup_hash` (not
 unique: identical expenses on the same day or month are legitimate, D22). Foreign keys have no
 `ON DELETE CASCADE`: undoing a batch deletes its transactions and then the batch
 record (D21) in explicit service code. Trade Republic is a single account
-holding card expenses and investments; the Excel history goes on it too (D20).
+holding card expenses and investments; the Excel history goes on it too (D20),
+except items picked after the cutoff, which go on "Contanti" (D23).
 Every schema change goes through an Alembic migration (`backend/migrations/`).
 
 ---
