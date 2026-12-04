@@ -10,7 +10,8 @@ from backend.app.models import Base
 
 config = context.config
 if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+    # Keep the app's loggers alive when migrations run inside the app or pytest.
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 settings = get_settings()
 settings.database_path.parent.mkdir(parents=True, exist_ok=True)

@@ -4,6 +4,9 @@
 # ─── Excel history importer (design §8.1) ───────────────────────────────────
 excel:
   # One sheet, 12 months side by side in blocks of 10 columns.
+  # The file does not name an account: almost every entry was paid with the
+  # Trade Republic card, so the whole history goes on that account (D20).
+  account: Trade Republic
   first_block_column: A
   block_width: 10
   months: 12

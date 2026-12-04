@@ -82,6 +82,11 @@ Un'applicazione personale (mono-utente) che:
 | D17 | **[DECISO]** **Le operazioni di investimento su Trade Republic (acquisti, vendite, piani di accumulo) non sono spese.** | Stanno nello stesso conto delle spese: se non escluse, gonfierebbero i totali. Vanno marcate come movimenti di investimento ed escluse dalle statistiche di spesa. |
 | D18 | **[DECISO]** **Trade Republic: due formati di import, PDF estratto conto (subito) ed export CSV dall'app (appena disponibile un file d'esempio).** | Scelta del committente. Il PDF è già disponibile, copre un periodo a scelta e contiene il saldo progressivo per ogni riga, che permette di validare il parsing. Il CSV è più semplice da leggere. Entrambi alimentano lo stesso conto: la deduplicazione per copertura del periodo (sez. 9) evita doppioni tra i due formati. |
 | D19 | **[DECISO]** **Data di taglio tra Excel e banca, attorno ad agosto 2026** ([DA CONFERMARE] I7: banca dal 1° agosto o dal 1° settembre). Prima della data fa fede l'Excel, dopo fa fede l'estratto conto. L'inserimento manuale resta sempre possibile anche dopo la data (contanti, altre carte). | Scelta del committente. Excel (solo mese, voci raggruppate) e banca (giorno, esercente) non si possono abbinare automaticamente: un taglio netto evita doppioni e conserva le categorie già assegnate a mano. |
+| D20 | **[DECISO]** **Trade Republic è un unico conto** (tipo `bank`) per spese con carta e investimenti, e **lo storico Excel va tutto su quel conto** (`excel.account` in `config.yaml`; eccezione: le voci successive alla data di taglio importate a mano vanno su "Contanti", D23). | Scelta del committente: quasi tutte le spese dell'Excel sono fatte con la carta Trade Republic e conta sapere quanto si è speso e in cosa, non da quale conto. Le operazioni di investimento restano escluse dalle statistiche tramite `is_transfer` (D17). |
+| D21 | **[DECISO]** **Annullare un import elimina le sue transazioni e anche il record del batch.** Nessuno storico dei batch annullati. | Scelta del committente: più semplice; un batch annullato non deve più contare per il controllo di reimport né per la copertura del periodo (sez. 9). |
+| D22 | **[DECISO]** (04/12/2026) **Il controllo su `dedup_hash` confronta come multinsieme**, non scarta ogni hash già visto (sez. 9, passo 2). | Due voci identiche nello stesso mese dell'Excel (es. due "caffè 2 €") sono spese reali distinte: non devono sparire, né far fallire il controllo dei totali (sez. 8.1). |
+| D23 | **[DECISO]** (04/12/2026) **Le voci Excel successive alla data di taglio, importate a mano dall'anteprima, vanno sul conto "Contanti"**, non su Trade Republic. | Sono spese che la banca non vede: su Trade Republic diventerebbero falsi "possibili duplicati" dei movimenti dell'estratto (sez. 9, passo 3). |
+| D24 | **[DECISO]** (04/12/2026) **L'id fornito dalla sorgente è unico per conto:** `UNIQUE(account_id, source, external_id)`. | Trade Republic e Intesa usano le stesse sorgenti (`bank_csv`, `open_banking`): i loro id non condividono uno spazio comune e una collisione non deve far perdere una spesa. |
 
 ---
 
@@ -158,9 +163,9 @@ Convenzioni:
 | Campo | Tipo | Note |
 |-------|------|------|
 | id | int PK | |
-| name | text | es. "Conto principale", "Contanti", "Trade Republic" |
+| name | text unique | es. "Trade Republic", "Contanti"; `config.yaml` riferisce i conti per nome |
 | type | enum | `bank`, `card`, `cash`, `broker` |
-| institution | text | nome banca |
+| institution | text nullable | nome banca |
 | iban_masked | text | solo ultime cifre, mai IBAN completo in chiaro nei log |
 | provider_ref | text | id dell'account presso l'aggregatore Open Banking |
 
@@ -174,7 +179,9 @@ Convenzioni:
 | color, icon | text | per la dashboard |
 | archived | bool | non si cancella una categoria usata, si archivia |
 
-Categorie iniziali: **da derivare dall'Excel del committente** (sez. 8.1). Se mancano, proposta: Casa, Bollette, Abbonamenti, Spesa, Ristoranti, Trasporti, Salute, Svago, Shopping, Viaggi, Regali, Altro.
+Categorie iniziali (migrazione della fase 1, derivate dall'Excel, sez. 8.1): Casa (ricorrente), Affitto (sotto Casa, ricorrente), Cibo (straordinaria), Abbonamenti (ricorrente), Varie (straordinaria), Investimenti (straordinaria; le statistiche le escludono comunque perché `is_transfer = true`). Le categorie della fase 2 (Interessi, Premi e cashback, Imposte e costi investimento) arrivano con la migrazione di quella fase.
+
+Conti iniziali: Trade Republic (`bank`, D20), Intesa Sanpaolo (`bank`), Contanti (`cash`), Altra carta (`card`).
 
 ### `transactions`
 | Campo | Tipo | Note |
@@ -202,7 +209,7 @@ Categorie iniziali: **da derivare dall'Excel del committente** (sez. 8.1). Se ma
 | import_batch_id | FK nullable | |
 | created_at, updated_at | timestamp | |
 
-Vincoli: `UNIQUE(source, external_id)` quando `external_id` non è null; indice su `booking_date`, `category_id`, `dedup_hash`.
+Vincoli: `UNIQUE(account_id, source, external_id)` quando `external_id` non è null (D24); indice su `booking_date`, `category_id`, `dedup_hash` (non unico: D22).
 
 ### `categorization_rules`
 | Campo | Tipo | Note |
@@ -222,8 +229,9 @@ Vincoli: `UNIQUE(source, external_id)` quando `external_id` non è null; indice 
 
 ### `import_batches`
 `id, source, account_id, filename, file_sha256, period_start, period_end, started_at, finished_at, rows_read, rows_imported, rows_duplicate, rows_skipped, rows_error, error_log (json)`.
-`period_start/period_end` indicano i giorni coperti da un estratto conto (dal PDF o dal minimo/massimo delle date del CSV): servono alla deduplicazione per copertura (sez. 9). `file_sha256` rileva il reimport dello stesso file.
-Deve essere possibile **annullare un batch** (cancella le transazioni create da quel batch).
+`source` usa lo stesso enum di `transactions.source`; `account_id` è obbligatorio (un batch riguarda un solo conto: per l'Excel è Trade Republic, D20; uniche eccezioni le voci successive alla data di taglio importate a mano, che vanno su "Contanti", D23). `filename` e `file_sha256` sono nullable (una sync Open Banking non ha file).
+`period_start/period_end` indicano i giorni coperti da un estratto conto (dal PDF o dal minimo/massimo delle date del CSV): servono alla deduplicazione per copertura (sez. 9). Li valorizzano **solo** i batch `bank_pdf` e `bank_csv`; per gli altri restano null. `file_sha256` rileva il reimport dello stesso file (indice non unico: il rifiuto è logica di servizio).
+Deve essere possibile **annullare un batch**: si cancellano le transazioni create da quel batch e poi il record del batch stesso (D21).
 
 ### `bank_connections` (fase 3)
 `id, provider ("enable_banking"), aspsp_name, session_id, account_uid, consent_valid_until, last_sync_at, last_sync_cursor, last_error`.
@@ -232,11 +240,11 @@ Deve essere possibile **annullare un batch** (cancella le transazioni create da 
 | Campo | Tipo | Note |
 |-------|------|------|
 | id | int PK | |
-| account_id | FK | conto broker |
+| account_id | FK | conto che detiene gli investimenti (Trade Republic, D20) |
 | snapshot_date | date | `UNIQUE(account_id, snapshot_date)` |
 | market_value_cents | int | valore di mercato del portafoglio |
 | invested_cents | int | capitale netto versato cumulato (versamenti − prelievi) |
-| cash_cents | int nullable | liquidità sul conto broker |
+| cash_cents | int nullable | liquidità sul conto |
 | source | enum | `manual`, `pytr` |
 | notes | text | |
 
@@ -272,7 +280,7 @@ Deve essere possibile **annullare un batch** (cancella le transazioni create da 
 - **Anno:** chiesto nella schermata di import (default: anno di creazione del file letto dalle proprietà del documento, altrimenti anno corrente). Ogni anno sarà presumibilmente un file separato con lo stesso layout.
 - **Date:** `booking_date` = primo giorno del mese, `date_precision = 'month'`. Le statistiche mensili restano corrette; le viste per giorno mostrano "data non specificata".
 - **Segno:** gli importi del file sono positivi ma sono uscite → salvati negativi.
-- **Data di taglio (D19):** si importano solo i mesi **prima** della data di taglio. Le voci dei mesi successivi vengono mostrate nell'anteprima come "escluse (coperte dall'estratto conto)"; l'utente può selezionarne singole voci da importare comunque, per esempio spese in contanti che la banca non vede (importate come `source = manual`, conto "Contanti").
+- **Data di taglio (D19):** si importano solo i mesi **prima** della data di taglio. Le voci dei mesi successivi vengono mostrate nell'anteprima come "escluse (coperte dall'estratto conto)"; l'utente può selezionarne singole voci da importare comunque, per esempio spese in contanti che la banca non vede (importate come `source = manual` sul conto **"Contanti"**, D23, e legate comunque al batch, così annullando l'import spariscono anche loro).
 - **Controllo dei totali:** per ogni sezione e mese, la somma importata deve coincidere con il totale calcolato dal file (valori in cache delle celle di riga 14). Una differenza blocca il commit e viene mostrata nel dry run.
 - **Mapping iniziale delle categorie e del tipo** (modificabile nella schermata di import):
 
@@ -393,13 +401,13 @@ Note implementative:
 ## 9. Deduplicazione e riconciliazione
 
 In ordine di applicazione:
-1. **Match esatto su `(source, external_id)`** → la transazione esiste già: si aggiorna (es. da pending a booked) o si ignora.
-2. **`dedup_hash`** = hash di `(account_id, booking_date, amount_cents, description_raw normalizzata)` → duplicato certo all'interno della stessa sorgente (es. stesso CSV reimportato).
+1. **Match esatto su `(account_id, source, external_id)`** (D24) → la transazione esiste già: si aggiorna (es. da pending a booked) o si ignora.
+2. **`dedup_hash`** = hash di `(account_id, booking_date, amount_cents, description_raw normalizzata)`, confrontato **come multinsieme** all'interno della stessa sorgente (D22): se il file contiene *n* voci con lo stesso hash e nel DB ce ne sono già *m* della stessa sorgente, le prime min(*n*, *m*) sono duplicati certi e si saltano, le altre si importano. Così due voci identiche nello stesso mese dell'Excel sopravvivono entrambe, e reimportare un Excel aggiornato aggiunge solo le voci nuove.
 3. **Match approssimato tra sorgenti diverse** (es. spesa inserita a mano o da notifica vs. transazione bancaria): stesso importo, data ±3 giorni, stesso conto → **non si fonde in automatico**. Si propone all'utente come "possibile duplicato" con le azioni *unisci* / *sono diverse*. Unendo, si tiene la transazione bancaria e si conservano categoria e note scelte a mano.
 4. **Excel vs banca:** nessun abbinamento automatico. Vale la **data di taglio** (D19): Excel solo prima, estratti conto solo dopo.
 5. **Estratti conto sovrapposti dello stesso conto** (stesso PDF reimportato, due PDF con periodi sovrapposti, PDF e CSV dello stesso periodo): il PDF non fornisce un id per movimento e le descrizioni possono differire tra PDF e CSV, quindi si usa la **copertura del periodo**:
    - lo stesso file (`file_sha256` uguale) viene rifiutato subito;
-   - per i giorni del nuovo file già coperti da un batch precedente dello stesso conto (`period_start`–`period_end`), i movimenti si confrontano per **(data, importo)** come multinsieme: quelli che trovano corrispondenza sono doppioni e si saltano; quelli senza corrispondenza vengono mostrati nel dry run per conferma;
+   - per i giorni del nuovo file già coperti da un batch precedente `bank_pdf`/`bank_csv` dello stesso conto (`period_start`–`period_end`; i batch Excel non hanno periodo), i movimenti si confrontano per **(data, importo)** come multinsieme: quelli che trovano corrispondenza sono doppioni e si saltano; quelli senza corrispondenza vengono mostrati nel dry run per conferma;
    - i giorni non ancora coperti si importano normalmente.
 
 ## 10. Categorizzazione
