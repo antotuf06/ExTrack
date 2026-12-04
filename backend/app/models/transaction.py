@@ -17,8 +17,10 @@ from backend.app.models.types import UTCDateTime, utcnow
 class Transaction(Base):
     __tablename__ = "transactions"
     __table_args__ = (
+        # Source ids are unique per account: two banks can share a source (D24).
         Index(
-            "ix_transactions_source_external_id",
+            "ix_transactions_account_source_external_id",
+            "account_id",
             "source",
             "external_id",
             unique=True,

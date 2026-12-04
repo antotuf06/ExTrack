@@ -1,8 +1,10 @@
 """Database engine and session factory."""
 
+from functools import cache
+
 from sqlalchemy import Engine, create_engine, event
 from sqlalchemy.engine.interfaces import DBAPIConnection
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import Session
 from sqlalchemy.pool import ConnectionPoolEntry
 
 from backend.app.config import get_settings
@@ -22,5 +24,11 @@ def create_db_engine(url: str) -> Engine:
     return engine
 
 
-engine = create_db_engine(get_settings().database_url)
-SessionLocal: sessionmaker[Session] = sessionmaker(bind=engine, expire_on_commit=False)
+@cache
+def get_engine() -> Engine:
+    """App engine, created on first use so tests can point settings elsewhere first."""
+    return create_db_engine(get_settings().database_url)
+
+
+def new_session() -> Session:
+    return Session(get_engine(), expire_on_commit=False)

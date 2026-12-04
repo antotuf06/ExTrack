@@ -97,7 +97,9 @@ sequenceDiagram
 **Excel/bank cutoff (D19).** Before `CUTOFF_DATE` the Excel history is the
 source of truth, and from that date on the bank statements are. Items on the
 wrong side of the cutoff appear in the preview as "excluded" and can be picked
-one by one. Manual entry works for any date.
+one by one: Excel items picked after the cutoff go on the "Contanti" account
+(D23), so they never look like duplicates of bank movements. Manual entry
+works for any date.
 
 ---
 
@@ -219,9 +221,9 @@ erDiagram
     }
 ```
 
-Constraints: `UNIQUE(source, external_id)` when `external_id` is not null;
-indexes on `booking_date`, `category_id`, `dedup_hash` (not unique: identical
-expenses on the same day or month are legitimate). Foreign keys have no
+Constraints: `UNIQUE(account_id, source, external_id)` when `external_id` is
+not null (D24); indexes on `booking_date`, `category_id`, `dedup_hash` (not
+unique: identical expenses on the same day or month are legitimate, D22). Foreign keys have no
 `ON DELETE CASCADE`: undoing a batch deletes its transactions and then the batch
 record (D21) in explicit service code. Trade Republic is a single account
 holding card expenses and investments; the Excel history goes on it too (D20).
@@ -235,11 +237,11 @@ Every schema change goes through an Alembic migration (`backend/migrations/`).
 flowchart TD
     T[Incoming transaction] --> F{Same file_sha256<br/>already imported?}
     F -- yes --> R[Reject whole file]
-    F -- no --> E{"(source, external_id)<br/>exists?"}
+    F -- no --> E{"(account, source, external_id)<br/>exists?"}
     E -- yes --> UPD[Update e.g. pending → booked,<br/>or ignore]
-    E -- no --> H{dedup_hash matches?<br/>account, date, amount,<br/>normalized description}
+    E -- no --> H{"dedup_hash multiset match?<br/>account, date, amount,<br/>normalized description"}
     H -- yes --> SKIP[Certain duplicate: skip]
-    H -- no --> COV{Day already covered by<br/>a batch of the same account?}
+    H -- no --> COV{Day already covered by a<br/>statement batch of the same account?}
     COV -- yes --> MS{"Matches (date, amount)<br/>multiset?"}
     MS -- yes --> SKIP
     MS -- no --> ASK[Show in dry run<br/>for confirmation]

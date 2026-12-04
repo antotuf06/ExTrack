@@ -16,7 +16,9 @@ branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
 # Enum types written out here so this migration never changes with the app code.
-# The CHECK constraints are named by the "ck" convention of the target metadata.
+# The CHECK constraint names (ck_<table>_<enum name>) still come from the "ck"
+# naming convention of the app metadata (env.py target_metadata): changing that
+# convention needs a migration that renames the existing constraints.
 ACCOUNT_TYPE = sa.Enum(
     "bank", "card", "cash", "broker", name="account_type", native_enum=False, create_constraint=True
 )
@@ -139,37 +141,42 @@ def upgrade() -> None:
     op.create_index(
         op.f("ix_transactions_dedup_hash"), "transactions", ["dedup_hash"], unique=False
     )
-    # Partial unique index: (source, external_id) only when the source provides an id.
+    # Partial unique index: (account_id, source, external_id) only when the source
+    # provides an id (D24).
     op.create_index(
-        "ix_transactions_source_external_id",
+        "ix_transactions_account_source_external_id",
         "transactions",
-        ["source", "external_id"],
+        ["account_id", "source", "external_id"],
         unique=True,
         sqlite_where=sa.text("external_id IS NOT NULL"),
         postgresql_where=sa.text("external_id IS NOT NULL"),
     )
 
-    # Seed data, written out explicitly (never read from config.yaml).
+    # Seed data, written out explicitly (never read from config.yaml). No explicit ids,
+    # so that sequences stay aligned on databases that have them.
     op.bulk_insert(
         accounts,
         [
-            {"id": 1, "name": "Trade Republic", "type": "bank", "institution": "Trade Republic"},
-            {"id": 2, "name": "Intesa Sanpaolo", "type": "bank", "institution": "Intesa Sanpaolo"},
-            {"id": 3, "name": "Contanti", "type": "cash", "institution": None},
-            {"id": 4, "name": "Altra carta", "type": "card", "institution": None},
+            {"name": "Trade Republic", "type": "bank", "institution": "Trade Republic"},
+            {"name": "Intesa Sanpaolo", "type": "bank", "institution": "Intesa Sanpaolo"},
+            {"name": "Contanti", "type": "cash", "institution": None},
+            {"name": "Altra carta", "type": "card", "institution": None},
         ],
     )
     op.bulk_insert(
         categories,
         [
-            {"id": 1, "name": "Casa", "parent_id": None, "default_kind": "recurring"},
-            {"id": 2, "name": "Affitto", "parent_id": 1, "default_kind": "recurring"},
-            {"id": 3, "name": "Cibo", "parent_id": None, "default_kind": "extraordinary"},
-            {"id": 4, "name": "Abbonamenti", "parent_id": None, "default_kind": "recurring"},
-            {"id": 5, "name": "Varie", "parent_id": None, "default_kind": "extraordinary"},
+            {"name": "Casa", "parent_id": None, "default_kind": "recurring"},
+            {"name": "Cibo", "parent_id": None, "default_kind": "extraordinary"},
+            {"name": "Abbonamenti", "parent_id": None, "default_kind": "recurring"},
+            {"name": "Varie", "parent_id": None, "default_kind": "extraordinary"},
             # Excluded from spending stats anyway: these transactions have is_transfer = true.
-            {"id": 6, "name": "Investimenti", "parent_id": None, "default_kind": "extraordinary"},
+            {"name": "Investimenti", "parent_id": None, "default_kind": "extraordinary"},
         ],
+    )
+    casa_id = sa.select(categories.c.id).where(categories.c.name == "Casa").scalar_subquery()
+    op.execute(
+        categories.insert().values(name="Affitto", parent_id=casa_id, default_kind="recurring")
     )
 
 
