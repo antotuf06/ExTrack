@@ -105,7 +105,9 @@ Windows and Linux.
 Key settings:
 
 - **`CUTOFF_DATE`**: before this date the Excel history is the source of truth,
-  and from it on the bank statements are.
+  and from it on the bank statements are. It must be the first day of a month:
+  set it to the 1st of the month after you start using the app (the default,
+  `2027-01-01`, is provisional).
 - **`BACKUP_DIR`**: point it to an external drive or a synced folder.
 - **`LISTEN_LAN`**: `false` by default, which listens on `127.0.0.1` only.
   Setting it to `true` exposes the app on the home network and requires login.

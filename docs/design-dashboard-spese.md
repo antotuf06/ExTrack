@@ -2,7 +2,7 @@
 
 > **Versione:** 1.3 — 11 novembre 2026 (frontend: Svelte + ECharts)
 > **Destinatario:** sviluppatore che implementerà il progetto
-> **Stato:** tutte le decisioni architetturali sono state prese (sezione 17). Le voci marcate **[DA VERIFICARE]** richiedono un controllo tecnico prima dell'implementazione; il layout dell'Excel e dell'estratto conto Trade Republic è stato analizzato su file reali (sez. 8.1, 8.2); restano aperti I5–I7 (sezione 17).
+> **Stato:** tutte le decisioni architetturali sono state prese (sezione 17). Le voci marcate **[DA VERIFICARE]** richiedono un controllo tecnico prima dell'implementazione; il layout dell'Excel e dell'estratto conto Trade Republic è stato analizzato su file reali (sez. 8.1, 8.2); restano aperti I5–I6 (sezione 17).
 
 ---
 
@@ -81,7 +81,7 @@ Un'applicazione personale (mono-utente) che:
 | D16 | **[DECISO]** **Sorgenti bancarie: Trade Republic (principale) e Intesa Sanpaolo (secondaria).** Per Trade Republic si importano file esportati dall'app (D18); l'Open Banking in fase 3 riguarda con certezza solo Intesa. | Trade Republic ha introdotto nell'app un export CSV delle transazioni (aprile 2026). Intesa è supportata da Enable Banking; Trade Republic non compare nella pagina di Enable Banking dedicata all'Italia. |
 | D17 | **[DECISO]** **Le operazioni di investimento su Trade Republic (acquisti, vendite, piani di accumulo) non sono spese.** | Stanno nello stesso conto delle spese: se non escluse, gonfierebbero i totali. Vanno marcate come movimenti di investimento ed escluse dalle statistiche di spesa. |
 | D18 | **[DECISO]** **Trade Republic: due formati di import, PDF estratto conto (subito) ed export CSV dall'app (appena disponibile un file d'esempio).** | Scelta del committente. Il PDF è già disponibile, copre un periodo a scelta e contiene il saldo progressivo per ogni riga, che permette di validare il parsing. Il CSV è più semplice da leggere. Entrambi alimentano lo stesso conto: la deduplicazione per copertura del periodo (sez. 9) evita doppioni tra i due formati. |
-| D19 | **[DECISO]** **Data di taglio tra Excel e banca, attorno ad agosto 2026** ([DA CONFERMARE] I7: banca dal 1° agosto o dal 1° settembre). Prima della data fa fede l'Excel, dopo fa fede l'estratto conto. L'inserimento manuale resta sempre possibile anche dopo la data (contanti, altre carte). | Scelta del committente. Excel (solo mese, voci raggruppate) e banca (giorno, esercente) non si possono abbinare automaticamente: un taglio netto evita doppioni e conserva le categorie già assegnate a mano. |
+| D19 | **[DECISO]** (aggiornata il 09/12/2026, I7) **Data di taglio tra Excel e banca = inizio del mese successivo all'entrata in uso dell'app** (basta l'MVP). Il committente continua a compilare l'Excel fino alla fine del mese in cui l'app è pronta; dal 1° del mese dopo fanno fede gli estratti conto e le spese in contanti si inseriscono a mano. `CUTOFF_DATE` deve essere **il primo giorno di un mese**: l'app rifiuta all'avvio un valore diverso. Finché il passaggio non avviene vale il valore provvisorio `2027-01-01`, da sostituire in `data/.env` con la data reale. L'inserimento manuale resta sempre possibile per qualsiasi data (contanti, altre carte). | Scelta del committente: l'Excel contiene tutte le spese, anche quelle fatte con altre carte o in contanti, mentre l'estratto conto vede solo il suo conto; conviene tenerlo finché l'app non può sostituirlo. Excel (solo mese, voci raggruppate) e banca (giorno, esercente) non si possono abbinare automaticamente: un taglio netto a inizio mese evita doppioni e mesi spezzati, e conserva le categorie già assegnate a mano. |
 | D20 | **[DECISO]** **Trade Republic è un unico conto** (tipo `bank`) per spese con carta e investimenti, e **lo storico Excel va tutto su quel conto** (`excel.account` in `config.yaml`; eccezione: le voci successive alla data di taglio importate a mano vanno su "Contanti", D23). | Scelta del committente: quasi tutte le spese dell'Excel sono fatte con la carta Trade Republic e conta sapere quanto si è speso e in cosa, non da quale conto. Le operazioni di investimento restano escluse dalle statistiche tramite `is_transfer` (D17). |
 | D21 | **[DECISO]** **Annullare un import elimina le sue transazioni e anche il record del batch.** Nessuno storico dei batch annullati. | Scelta del committente: più semplice; un batch annullato non deve più contare per il controllo di reimport né per la copertura del periodo (sez. 9). |
 | D22 | **[DECISO]** (04/12/2026) **Il controllo su `dedup_hash` confronta come multinsieme**, non scarta ogni hash già visto (sez. 9, passo 2). | Due voci identiche nello stesso mese dell'Excel (es. due "caffè 2 €") sono spese reali distinte: non devono sparire, né far fallire il controllo dei totali (sez. 8.1). |
@@ -575,7 +575,7 @@ GET    /api/export?format=xlsx|csv&from=&to=
 - **I4** ✅ — Layout dell'Excel analizzato (sez. 8.1).
 - **I5** — In parte risolto: layout del **PDF Trade Republic** analizzato (sez. 8.2.1). Mancano file d'esempio dell'**export CSV Trade Republic** e dell'**export Intesa Sanpaolo** (anche solo intestazioni e un paio di righe inventate). Blocca solo quei due profili.
 - **I6** — Copertura di Trade Republic su Enable Banking (da verificare prima della fase 3).
-- **I7** — Data di taglio esatta (D19): il committente ha indicato "fino ad agosto / da agosto in poi". Da confermare se l'estratto conto fa fede **dal 1° agosto** (Excel gennaio–luglio) o **dal 1° settembre** (Excel gennaio–agosto). È un valore di configurazione, modificabile anche dopo.
+- **I7** ✅ — Data di taglio (D19), decisa il 09/12/2026: non più agosto 2026, ma il 1° del mese successivo all'entrata in uso dell'app. Fino ad allora `CUTOFF_DATE` vale `2027-01-01` (provvisorio); `CUTOFF_DATE` deve essere il primo giorno di un mese.
 
 ### DA5 — Formato di import Trade Republic (deciso il 10/11/2026)
 
@@ -595,7 +595,7 @@ GET    /api/export?format=xlsx|csv&from=&to=
 | B. Banca per tutto il 2026 | Date ed esercenti precisi | Si perdono contanti e altre carte; tutto da ricategorizzare |
 | C. Importare entrambi | Nessun dato scartato | Doppioni non abbinabili (l'Excel non ha i giorni) |
 
-**Scelta: A** con data di taglio attorno ad agosto 2026 (→ D19, I7), mantenendo sempre possibile l'inserimento manuale.
+**Scelta: A** (→ D19, I7), mantenendo sempre possibile l'inserimento manuale. La data di taglio, indicata all'inizio attorno ad agosto 2026, è stata spostata il 09/12/2026 al 1° del mese successivo all'entrata in uso dell'app.
 
 ---
 

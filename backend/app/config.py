@@ -29,13 +29,26 @@ class Settings(BaseSettings):
     listen_lan: bool = False
     log_level: str = "INFO"
 
-    cutoff_date: date = date(2026, 8, 1)
+    # Provisional until the app goes into use: then the 1st of the following month (D19).
+    cutoff_date: date = date(2027, 1, 1)
     account_holder_names: str = ""
 
     @field_validator("data_dir", "database_path", "backup_dir", "config_path")
     @classmethod
     def _resolve(cls, value: Path) -> Path:
         return value if value.is_absolute() else PROJECT_ROOT / value
+
+    @field_validator("cutoff_date")
+    @classmethod
+    def _first_of_month(cls, value: date) -> date:
+        # The Excel history has month precision only: a mid-month cutoff would split
+        # a month between Excel and bank statements with no way to match items.
+        if value.day != 1:
+            raise ValueError(
+                f"CUTOFF_DATE deve essere il primo giorno di un mese "
+                f"(es. {value.replace(day=1).isoformat()}), non {value.isoformat()}"
+            )
+        return value
 
     @property
     def host(self) -> str:

@@ -95,7 +95,10 @@ sequenceDiagram
 | Bank CSV (§8.2.2–8.2.3) | Profile columns present; formats parse. *(Profiles pending sample files, I5.)* |
 
 **Excel/bank cutoff (D19).** Before `CUTOFF_DATE` the Excel history is the
-source of truth, and from that date on the bank statements are. Items on the
+source of truth, and from that date on the bank statements are. The cutoff is
+the first day of the month after the app goes into use (the Excel is kept up
+to then, since it also holds cash and other-card spending); it must be the
+first day of a month, and until the switch it holds a provisional value. Items on the
 wrong side of the cutoff appear in the preview as "excluded" and can be picked
 one by one: Excel items picked after the cutoff go on the "Contanti" account
 (D23), so they never look like duplicates of bank movements. Manual entry
@@ -379,4 +382,4 @@ Spending stats always exclude `is_transfer = true` and, by default, income.
 | Out of scope | `pytr`, Google Pay API, Android notifications, GoCardless, cloud deployment | — |
 
 Open items: I5 (sample TR CSV and Intesa exports), I6 (TR coverage on Enable
-Banking), I7 (exact cutoff date).
+Banking).
