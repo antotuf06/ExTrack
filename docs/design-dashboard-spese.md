@@ -47,6 +47,7 @@ Un'applicazione personale (mono-utente) che:
 - Sezione investimenti (snapshot del valore del portafoglio, poi eventuale automazione).
 - Coda "Da categorizzare" per le transazioni importate senza categoria.
 - Nice-to-have: budget per categoria, rilevamento automatico delle ricorrenze, avviso se una spesa ricorrente attesa non è arrivata.
+- Nice-to-have, dopo tutto il resto (fase 6, D25): uso dal telefono sulla Wi-Fi di casa, con login obbligatorio (sez. 13).
 
 ## 4. Requisiti non funzionali
 
@@ -54,7 +55,7 @@ Un'applicazione personale (mono-utente) che:
 - **Costo di esercizio vicino a zero.**
 - **Robustezza delle sorgenti:** nessuna integrazione esterna deve poter rompere la dashboard. Se una sorgente smette di funzionare, i dati già acquisiti restano consultabili e l'inserimento manuale continua a funzionare.
 - **Gira sul PC personale del committente** (D15): l'app deve avviarsi in modo semplice (un comando o un collegamento) e tollerare di restare spenta per giorni.
-- **Interfaccia responsive**: usabile anche da telefono sulla rete Wi-Fi di casa (opzionale, sez. 13), e pronta per un futuro spostamento su un server sempre acceso.
+- **Interfaccia responsive**: pensata per l'uso dal PC; il layout resta responsive così che l'uso da telefono sulla rete Wi-Fi di casa (fase 6, nice to have, D25 e sez. 13) e un futuro spostamento su un server sempre acceso non richiedano riscritture.
 - **Nessun lock-in:** export completo sempre disponibile.
 
 ---
@@ -87,6 +88,7 @@ Un'applicazione personale (mono-utente) che:
 | D22 | **[DECISO]** (04/12/2026) **Il controllo su `dedup_hash` confronta come multinsieme**, non scarta ogni hash già visto (sez. 9, passo 2). | Due voci identiche nello stesso mese dell'Excel (es. due "caffè 2 €") sono spese reali distinte: non devono sparire, né far fallire il controllo dei totali (sez. 8.1). |
 | D23 | **[DECISO]** (04/12/2026) **Le voci Excel successive alla data di taglio, importate a mano dall'anteprima, vanno sul conto "Contanti"**, non su Trade Republic. | Sono spese che la banca non vede: su Trade Republic diventerebbero falsi "possibili duplicati" dei movimenti dell'estratto (sez. 9, passo 3). |
 | D24 | **[DECISO]** (04/12/2026) **L'id fornito dalla sorgente è unico per conto:** `UNIQUE(account_id, source, external_id)`. | Trade Republic e Intesa usano le stesse sorgenti (`bank_csv`, `open_banking`): i loro id non condividono uno spazio comune e una collisione non deve far perdere una spesa. |
+| D25 | **[DECISO]** (15/12/2026) **L'app si usa solo dal PC; l'uso dal telefono (accesso LAN con login obbligatorio) è un nice to have rimandato alla fase 6, dopo tutte le altre fasi.** Fino ad allora l'app rifiuta di avviarsi con `LISTEN_LAN=true`. La DoD dell'MVP chiede l'inserimento manuale funzionante dal PC (sez. 14). | Scelta del committente: userà l'app solo dal PC. L'MVP si accorcia di una PR ad alto rischio (login), e nessuna parte dell'app resta raggiungibile dalla rete senza login (sez. 13). |
 
 ---
 
@@ -374,7 +376,7 @@ Note implementative:
 - Fragile: dipende dal formato della notifica e dal telefono acceso e connesso. Funziona solo su Android.
 
 ### 8.5 Inserimento manuale — [DECISO], fase 1
-- Form rapido ottimizzato per mobile: importo (tastiera numerica), categoria (ultime usate in cima), data (default oggi), descrizione, ricorrente/straordinaria (default dalla categoria), conto (default "Contanti" o ultimo usato).
+- Form rapido, usato dal PC (D25) e con layout responsive in vista della fase 6: importo (tastiera numerica), categoria (ultime usate in cima), data (default oggi), descrizione, ricorrente/straordinaria (default dalla categoria), conto (default "Contanti" o ultimo usato).
 - Disponibile per **qualsiasi data, anche dopo la data di taglio** (D19): serve per contanti e per carte o conti che non vengono importati. Conti predefiniti: "Contanti", "Altra carta".
 - Se si inserisce a mano una spesa su un conto che viene importato (es. Trade Republic), la deduplicazione la proporrà come possibile doppione quando arriva l'estratto (sez. 9).
 - Obiettivo: inserire una spesa in meno di 10 secondi.
@@ -474,7 +476,7 @@ GET    /api/export?format=xlsx|csv&from=&to=
 
 - Dati finanziari personali: l'app **non deve mai essere esposta su Internet**.
 - **Default: il server ascolta solo su `127.0.0.1`** (accessibile solo dal PC stesso). In questa modalità il login è opzionale.
-- **Opzionale: accesso dal telefono sulla Wi-Fi di casa**, attivabile esplicitamente da configurazione (`LISTEN_LAN=true`, bind su `0.0.0.0`). In questo caso il **login diventa obbligatorio**: password con hash (argon2/bcrypt), sessione con cookie `HttpOnly`, rate limiting sul login.
+- **Opzionale, fase 6 (nice to have, D25): accesso dal telefono sulla Wi-Fi di casa**, attivabile esplicitamente da configurazione (`LISTEN_LAN=true`, bind su `0.0.0.0`). In questo caso il **login diventa obbligatorio**: password con hash (argon2/bcrypt), sessione con cookie `HttpOnly`, rate limiting sul login. Finché il login non esiste, l'app rifiuta di avviarsi con `LISTEN_LAN=true`.
 - Se in futuro l'app viene spostata su un server: VPN (es. Tailscale), HTTPS, login obbligatorio.
 - Segreti (chiavi Enable Banking, password di login) solo in `.env` o file con permessi ristretti; **mai** nel repository, nei log o nel frontend.
 - HTTPS se l'app è raggiungibile fuori dal computer locale.
@@ -488,7 +490,7 @@ GET    /api/export?format=xlsx|csv&from=&to=
 - Test di integrazione dell'import Excel e del parser PDF Trade Republic su **file sintetici** che riproducono il layout descritto in sez. 8.1 e 8.2.1, generati da script nei test (es. `openpyxl` per l'Excel, `reportlab` per il PDF) con dati inventati. **I file reali del committente non vanno mai copiati nel repository né usati come fixture.**
 - Casi da coprire per il PDF: movimento a cavallo di due pagine, descrizione su due righe, importi con separatore delle migliaia, tipo sconosciuto, saldo che non torna (deve bloccare).
 - Per Enable Banking: usare la sandbox per lo sviluppo, poi il conto reale.
-- Definizione di "fatto" per l'MVP: storico Excel importato senza perdite (totali per mese identici all'Excel), inserimento manuale da telefono funzionante, dashboard con le viste 1–3, export funzionante, backup attivo.
+- Definizione di "fatto" per l'MVP: storico Excel importato senza perdite (totali per mese identici all'Excel), inserimento manuale dal PC funzionante (l'uso da telefono è in fase 6, D25), dashboard con le viste 1–3, export funzionante, backup attivo.
 
 ## 15. Roadmap
 
@@ -500,6 +502,7 @@ GET    /api/export?format=xlsx|csv&from=&to=
 | 3 | Sync automatica Open Banking (Enable Banking), eseguita all'avvio | copertura banca verificata |
 | 4 | Investimenti: snapshot manuali con promemoria | Fase 1 |
 | 5 | Budget, rilevamento ricorrenze, avvisi spese ricorrenti mancanti | Fasi 2–3 |
+| 6 — nice to have | Uso dal telefono sulla Wi-Fi di casa: login obbligatorio per l'accesso LAN (sez. 13, D25), verifica dell'interfaccia sul telefono | Fasi 1–5 |
 | Futuro (fuori scope) | Job `pytr`; spostamento su mini server/VPS con VPN; notifiche Android | — |
 
 ## 16. Rischi e mitigazioni

@@ -30,6 +30,7 @@ Se un'implementazione richiede di discostarsi dal design, **fermati e chiedi**. 
 - Excel storico: **un foglio, 12 mesi affiancati** in blocchi di 10 colonne; sezioni **Spesa / Affitto / Abbonamenti / Varie** con colonne Importo + Motivo; niente giorno né anno (→ `date_precision = 'month'`, anno chiesto all'import). Layout esatto: design sez. 8.1.
 - Trade Republic: import da **PDF estratto conto** (layout in design sez. 8.2.1, con validazione bloccante sul saldo progressivo) e, quando arriverà un esempio, da **CSV**.
 - **Data di taglio** Excel/banca (`CUTOFF_DATE`, D19): il 1° del mese successivo all'entrata in uso dell'app; fino ad allora vale il provvisorio `2027-01-01`. Deve essere il primo giorno di un mese. Prima fa fede l'Excel, dopo l'estratto conto; dopo il taglio i contanti si inseriscono a mano. L'inserimento manuale resta possibile per qualsiasi data.
+- L'app si usa **solo dal PC** (D25): l'uso dal telefono (accesso LAN con login) è un nice to have della **fase 6**, dopo tutte le altre fasi. Fino ad allora `LISTEN_LAN=true` resta rifiutato all'avvio.
 - Ancora aperti: esempi dell'export CSV Trade Republic e dell'export Intesa (I5). Non inventare quei formati: chiedi un file d'esempio con dati finti.
 - Non lavorare su fasi successive a quella corrente se non richiesto.
 
