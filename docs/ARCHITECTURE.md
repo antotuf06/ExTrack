@@ -347,15 +347,33 @@ ingestion can be tested without FastAPI.
 
 | Area | Endpoints |
 |---|---|
+| Health | `GET /api/health` |
 | Transactions | `GET/POST /api/transactions`, `PATCH/DELETE /api/transactions/{id}`, `GET /api/transactions/duplicates`, `POST …/duplicates/{id}/resolve` |
-| Categories & rules | `/api/categories`, `/api/rules`, `POST /api/rules/apply?dry_run=true` |
-| Import | `POST /api/import/excel?dry_run=`, `POST /api/import/bank-statement?account=&format=pdf\|csv&dry_run=`, `GET /api/import/batches`, `DELETE /api/import/batches/{id}` |
+| Categories & rules | `GET /api/categories?include_archived=&order=name\|recent`, `POST /api/categories`, `PATCH /api/categories/{id}` (archive, no delete), `/api/rules`, `POST /api/rules/apply?dry_run=true` |
+| Accounts | `GET /api/accounts?order=name\|recent` (read-only) |
+| Import | `POST /api/import/excel` (multipart: `file`, `dry_run`, `year`, `mapping`, `selected`, `expected_sha256`), `POST /api/import/bank-statement?account=&format=pdf\|csv&dry_run=`, `GET /api/import/batches`, `DELETE /api/import/batches/{id}` |
 | Stats | `/api/stats/summary`, `/by-category`, `/trend`, `/kind-split` |
 | Investments | `/api/investments/snapshots`, `/api/investments/performance` |
 | Sync | `POST /api/sync/bank`, `GET /api/sync/status` (phase 3) |
 | Export | `GET /api/export?format=xlsx\|csv` |
+| Backups | `GET /api/backups` (status and list), `POST /api/backups` (back up now) |
 
 Spending stats always exclude `is_transfer = true` and, by default, income.
+
+Phase 1 decisions (D27):
+
+- **Excel import is stateless.** The commit uploads the file again with the
+  same parameters, and the server checks that its sha256 matches the dry run.
+  Uploaded files are never written to disk.
+- **Editable fields.** Category, kind, merchant, notes and `is_transfer` are
+  always editable. Date, amount, account and `description_raw` are editable
+  only for `source = manual`. `dedup_hash` is never recomputed (D26).
+- **"Recent" order.** Categories and accounts are ordered by their latest
+  `manual` transaction, computed on the server; there is no extra column.
+- **Manual entry** never drops duplicates: two identical coffees are two
+  expenses.
+- **Backups** can be checked and run from Settings; restoring is manual, with
+  the app closed.
 
 ---
 

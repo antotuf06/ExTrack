@@ -90,6 +90,7 @@ Un'applicazione personale (mono-utente) che:
 | D24 | **[DECISO]** (04/12/2026) **L'id fornito dalla sorgente è unico per conto:** `UNIQUE(account_id, source, external_id)`. | Trade Republic e Intesa usano le stesse sorgenti (`bank_csv`, `open_banking`): i loro id non condividono uno spazio comune e una collisione non deve far perdere una spesa. |
 | D25 | **[DECISO]** (15/12/2026) **L'app si usa solo dal PC; l'uso dal telefono (accesso LAN con login obbligatorio) è un nice to have rimandato alla fase 6, dopo tutte le altre fasi.** Fino ad allora l'app rifiuta di avviarsi con `LISTEN_LAN=true`. La DoD dell'MVP chiede l'inserimento manuale funzionante dal PC (sez. 14). | Scelta del committente: userà l'app solo dal PC. L'MVP si accorcia di una PR ad alto rischio (login), e nessuna parte dell'app resta raggiungibile dalla rete senza login (sez. 13). |
 | D26 | **[DECISO]** (15/12/2026, issue #5) **Reimport dell'Excel e controllo dei totali** (dettagli in sez. 8.1 e 9): (a) lo stesso file **non si rifiuta**: l'anteprima mostra le voci già importate e la conferma è disabilitata se non c'è nulla di nuovo; (b) controllo **bloccante** sulle voci lette (somma per mese e sezione = totale `SUM` del file) e **avviso** nel dry run sul totale per mese nel DB; (c) il controllo blocca solo sui mesi da importare e sui mesi esclusi in cui si seleziona almeno una voce; sugli altri mesi esclusi è un avviso; (d) le voci D23 già importate si riconoscono e non sono riselezionabili; (e) le voci nel DB non più presenti nel file si segnalano, senza cancellazioni automatiche; (f) `dedup_hash` si calcola una volta all'import e non cambia con le modifiche dell'utente. | Il caso tipico è importare l'Excel per provare l'app e reimportarlo aggiornato al taglio (D19): deve aggiungere solo le voci nuove (D22) senza doppioni né falsi blocchi. Il controllo sulle voci lette valida il parser in modo indipendente dal DB; quello sul DB va per mese, perché dopo l'import le voci si ricategorizzano e la sezione di origine non si ricostruisce più dalla categoria. Niente cancellazioni automatiche, per non perdere categorie e note scelte a mano. |
+| D27 | **[DECISO]** (15/12/2026, issue #6) **API della fase 1** (elenco in sez. 12): (a) `GET /api/accounts` in sola lettura, niente gestione dei conti dall'interfaccia; (b) `GET /api/backups` (stato ed elenco) e `POST /api/backups` (backup subito), ripristino **solo manuale** con l'app chiusa (README); (c) import Excel **stateless**: la conferma ricarica il file con gli stessi parametri e il server verifica che lo sha256 sia quello del dry run, nessun file salvato su disco; (d) con `PATCH /api/transactions/{id}` sono sempre modificabili categoria, tipo, esercente, note e `is_transfer`; data, importo, conto e `description_raw` **solo per `source = manual`** (comprese le voci D23), senza ricalcolare `dedup_hash` (D26); (e) "ultime usate" e "ultimo conto usato" calcolati lato server dalla transazione `manual` più recente, senza colonne nuove; (f) l'inserimento manuale non scarta doppioni (sez. 9, passo 2 non applicato). | (a) e (b): servono alle viste della fase 1 senza lavoro in più; il backup è la mitigazione principale (sez. 16) e l'utente deve poterlo verificare, mentre ripristinare un DB in uso dall'app è rischioso. (c): niente dati reali lasciati su disco; il file è piccolo. (d): per le voci manuali la sorgente è l'utente stesso; le voci Excel si correggono nel file e si reimportano (D26), quelle bancarie restano come le dà la banca, altrimenti si rompe il confronto (data, importo) della sez. 9, passo 5. (e): calcolo semplice e testabile, pronto per la fase 6 (D25). (f): due spese identiche inserite a mano (due caffè) sono intenzionali. |
 
 ---
 
@@ -198,7 +199,7 @@ Conti iniziali: Trade Republic (`bank`, D20), Intesa Sanpaolo (`bank`), Contanti
 | value_date | date nullable | |
 | amount_cents | int | negativo = uscita |
 | currency | text | default EUR |
-| description_raw | text | testo originale della sorgente, mai modificato |
+| description_raw | text | testo originale della sorgente, mai modificato; unica eccezione le transazioni `source = manual`, dove la sorgente è l'utente (D27) |
 | merchant | text nullable | esercente normalizzato (es. "Esselunga") |
 | category_id | FK nullable | null = "Da categorizzare" |
 | kind | enum nullable | `recurring` / `extraordinary`; null = eredita dalla categoria |
@@ -389,6 +390,9 @@ Note implementative:
 - Disponibile per **qualsiasi data, anche dopo la data di taglio** (D19): serve per contanti e per carte o conti che non vengono importati. Conti predefiniti: "Contanti", "Altra carta".
 - Se si inserisce a mano una spesa su un conto che viene importato (es. Trade Republic), la deduplicazione la proporrà come possibile doppione quando arriva l'estratto (sez. 9).
 - Obiettivo: inserire una spesa in meno di 10 secondi.
+- **Ordine e default (D27):** categorie "ultime usate" e conto "ultimo usato" si calcolano lato server dalla transazione `source = manual` più recente per categoria e per conto (le voci importate non contano); senza inserimenti manuali il conto predefinito è "Contanti".
+- **Nessuno scarto di doppioni (D27):** l'inserimento manuale calcola `dedup_hash` ma non applica il passo 2 della sez. 9; i possibili doppioni con le transazioni bancarie restano proposti dal passo 3 (fase 2).
+- **Correzioni (D27):** di una spesa manuale si possono modificare anche data, importo, conto e descrizione; `dedup_hash` non cambia (D26).
 
 ### 8.6 Investimenti Trade Republic — fase 4 (D14)
 **[DECISO] Snapshot manuale.** Form per inserire, a data X, valore del portafoglio e capitale versato. La dashboard mostra valore nel tempo, capitale versato e guadagno/perdita assoluto e percentuale.
@@ -450,19 +454,27 @@ Le statistiche di spesa escludono sempre `is_transfer = true` e, per default, le
 
 ## 12. API REST (bozza)
 
+Gli endpoint della fase 1 sono decisi (D27); gli altri restano una bozza da confermare nella loro fase.
+
 ```
+GET    /api/health
+
 GET    /api/transactions?from=&to=&category=&kind=&account=&source=&q=&uncategorized=
-POST   /api/transactions
-PATCH  /api/transactions/{id}
+POST   /api/transactions                     # inserimento manuale: nessuno scarto di doppioni (D27)
+PATCH  /api/transactions/{id}                # campi modificabili: D27 (d)
 DELETE /api/transactions/{id}
 GET    /api/transactions/duplicates          # possibili duplicati da confermare
 POST   /api/transactions/duplicates/{id}/resolve
 
-GET|POST|PATCH /api/categories
+GET    /api/categories?include_archived=&order=name|recent
+POST   /api/categories
+PATCH  /api/categories/{id}                  # anche archived = true; nessun DELETE
+GET    /api/accounts?order=name|recent       # sola lettura: id, name, type, institution
 GET|POST|PATCH|DELETE /api/rules
 POST   /api/rules/apply?dry_run=true
 
-POST   /api/import/excel?dry_run=true        # multipart upload
+POST   /api/import/excel                     # multipart: file, dry_run (default true), year, mapping (JSON), selected (ref delle voci D23);
+                                             # stateless: al commit si ricarica il file, sha256 deve coincidere con quello del dry run (expected_sha256)
 POST   /api/import/bank-statement?account=&format=pdf|csv&profile=&dry_run=true
 GET    /api/import/batches
 DELETE /api/import/batches/{id}              # annulla un import
@@ -479,7 +491,12 @@ POST   /api/sync/bank                        # sync manuale (fase 3)
 GET    /api/sync/status
 
 GET    /api/export?format=xlsx|csv&from=&to=
+
+GET    /api/backups                          # cartella, ultimo backup riuscito, ultimo errore, elenco dei file
+POST   /api/backups                          # backup subito; il ripristino è solo manuale (D27)
 ```
+
+`order=recent` ordina per la transazione `source = manual` più recente (sez. 8.5); a parità, e senza inserimenti manuali, ordine alfabetico.
 
 ## 13. Sicurezza e privacy
 
@@ -490,7 +507,7 @@ GET    /api/export?format=xlsx|csv&from=&to=
 - Segreti (chiavi Enable Banking, password di login) solo in `.env` o file con permessi ristretti; **mai** nel repository, nei log o nel frontend.
 - HTTPS se l'app è raggiungibile fuori dal computer locale.
 - Log senza dati sensibili (niente IBAN completi, importi e descrizioni solo a livello debug disattivato in produzione).
-- **Backup** automatico del file SQLite all'avvio e una volta al giorno, con rotazione (es. ultimi 30). Poiché tutto vive su un solo PC, il percorso dei backup deve essere configurabile per poterlo puntare a un disco esterno o a una cartella sincronizzata; se esce dalla macchina, preferibilmente cifrato.
+- **Backup** automatico del file SQLite all'avvio e una volta al giorno, con rotazione (es. ultimi 30). Poiché tutto vive su un solo PC, il percorso dei backup deve essere configurabile per poterlo puntare a un disco esterno o a una cartella sincronizzata; se esce dalla macchina, preferibilmente cifrato. Stato e backup manuale da Impostazioni (`GET|POST /api/backups`); il **ripristino è manuale**, con l'app chiusa, secondo la procedura del README (D27).
 - I dati reali non vanno mai usati nei test né committati: usare fixture con dati finti.
 
 ## 14. Qualità e test
