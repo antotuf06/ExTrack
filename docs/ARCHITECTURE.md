@@ -294,7 +294,7 @@ flowchart LR
         SRV -- "startup + daily<br/>rotated, keep 30" --> BK[("BACKUP_DIR<br/>external drive /<br/>synced folder")]
         BR["Browser"] --> SRV
     end
-    PHONE["Phone on home Wi-Fi"] -. "only if LISTEN_LAN=true<br/>login required" .-> SRV
+    PHONE["Phone on home Wi-Fi"] -. "phase 6 (nice to have):<br/>LISTEN_LAN=true + login" .-> SRV
     SRV -. "phase 3, HTTPS" .-> EB["Enable Banking API"]
 ```
 
@@ -356,8 +356,8 @@ Spending stats always exclude `is_transfer = true` and, by default, income.
 
 - Binds to `127.0.0.1` by default. `LISTEN_LAN=true` binds to `0.0.0.0` and
   **requires** login: an argon2/bcrypt password hash, an `HttpOnly` session
-  cookie, and rate limiting. Until login exists, the launcher refuses to start
-  in LAN mode.
+  cookie, and rate limiting. Phone access is a phase 6 nice to have (D25):
+  until login exists, the launcher refuses to start in LAN mode.
 - The app is never exposed to the Internet. If it moves to a server, it goes
   behind a VPN with HTTPS.
 - Secrets live only in `data/.env` or key files under `data/`. They never go in
@@ -379,6 +379,7 @@ Spending stats always exclude `is_transfer = true` and, by default, income.
 | 3 | Open Banking sync via Enable Banking (Intesa) | planned |
 | 4 | Investment snapshots with reminders | planned |
 | 5 | Budgets, recurrence detection, missing-recurring alerts | planned |
+| 6 — nice to have | Phone use on the home Wi-Fi: mandatory login for LAN access (D25) | after phases 1–5 |
 | Out of scope | `pytr`, Google Pay API, Android notifications, GoCardless, cloud deployment | — |
 
 Open items: I5 (sample TR CSV and Intesa exports), I6 (TR coverage on Enable

@@ -13,7 +13,7 @@ PC. Your data never leaves your PC.
 - **Excel history import**: reads the existing yearly workbook (12 months side
   by side; sections Spesa / Affitto / Abbonamenti / Varie), shows a preview,
   and checks the totals before saving.
-- **Manual entry**: a mobile-friendly form for cash payments, bank transfers and
+- **Manual entry**: a quick form for cash payments, bank transfers and
   corrections.
 - **Categories**: each transaction is *recurring* or *extraordinary*, and
   categories can have subcategories.
@@ -110,7 +110,8 @@ Key settings:
   `2027-01-01`, is provisional).
 - **`BACKUP_DIR`**: point it to an external drive or a synced folder.
 - **`LISTEN_LAN`**: `false` by default, which listens on `127.0.0.1` only.
-  Setting it to `true` exposes the app on the home network and requires login.
+  Setting it to `true` exposes the app on the home network and requires login,
+  which arrives in phase 6: until then the app refuses to start in LAN mode.
 
 ## Project structure
 
@@ -145,6 +146,7 @@ ExTrack handles personal financial data, so:
 | 3 | Open Banking sync (Enable Banking) |
 | 4 | Investment snapshots and performance |
 | 5 | Budgets, recurrence detection, alerts |
+| 6 *(nice to have)* | Phone access on the home Wi-Fi, with mandatory login |
 
 ## License
 

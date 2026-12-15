@@ -10,7 +10,7 @@ from backend.app.config import get_settings
 def main() -> None:
     settings = get_settings()
     if settings.listen_lan:
-        # LAN access requires mandatory login (design §13), not implemented yet.
+        # LAN access requires mandatory login (design §13), planned for phase 6 (D25).
         sys.exit("LISTEN_LAN=true richiede il login, non ancora implementato. Avvio annullato.")
     settings.data_dir.mkdir(parents=True, exist_ok=True)
     uvicorn.run(
