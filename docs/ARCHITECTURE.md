@@ -90,7 +90,7 @@ sequenceDiagram
 
 | Source | Blocking checks |
 |---|---|
-| Excel (§8.1) | Headers match `config.yaml`; per month and section, the imported sum equals the `SUM` total cached in the file. |
+| Excel (§8.1, D26) | Headers match `config.yaml`; per month and section, the sum of the items **read** from the file equals the `SUM` total cached in the file. Blocking on months being imported (and on excluded months with a picked item); a warning on the other excluded months. A per-month check of DB items + new items against the file is a warning only. |
 | Trade Republic PDF (§8.2.1) | For every row `previous balance ± amount = reported balance`; inflow/outflow sums equal the summary; last balance equals the closing balance. |
 | Bank CSV (§8.2.2–8.2.3) | Profile columns present; formats parse. *(Profiles pending sample files, I5.)* |
 
@@ -103,6 +103,13 @@ wrong side of the cutoff appear in the preview as "excluded" and can be picked
 one by one: Excel items picked after the cutoff go on the "Contanti" account
 (D23), so they never look like duplicates of bank movements. Manual entry
 works for any date.
+
+**Excel reimport (D26).** Importing the same workbook again, unchanged or
+updated, is never rejected: the preview marks already imported items (D22
+multiset; D23 items are matched against "Contanti" transactions from an
+Excel batch) and confirm is disabled when nothing is new. DB items no longer
+in the file are listed as a warning and never deleted automatically.
+`dedup_hash` is computed once at import and never recomputed on user edits.
 
 ---
 
@@ -239,7 +246,7 @@ Every schema change goes through an Alembic migration (`backend/migrations/`).
 
 ```mermaid
 flowchart TD
-    T[Incoming transaction] --> F{Same file_sha256<br/>already imported?}
+    T[Incoming transaction] --> F{Statement with same<br/>file_sha256 already imported?}
     F -- yes --> R[Reject whole file]
     F -- no --> E{"(account, source, external_id)<br/>exists?"}
     E -- yes --> UPD[Update e.g. pending → booked,<br/>or ignore]
