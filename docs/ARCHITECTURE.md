@@ -114,8 +114,8 @@ in the file are listed as a warning and never deleted automatically.
 **Reading amounts and text (D29).** `ingestion/parsing.py` holds the shared
 rules (design §7). Decimals may follow a comma or, when it is the only
 separator, a dot: `12,50` and `12.50` are equal, while `1.234` is 1234 €. The
-manual form follows the same rules, and both parsers are tested on the same
-cases (`backend/tests/fixtures/amounts_it.json`). Text comparison ignores case
+cases live in `backend/tests/fixtures/amounts_it.json`: the manual form will
+follow the same rules, and its tests will reuse that file. Text comparison ignores case
 and extra spaces, but not accents. Stored hashes depend on it, so changing it
 means recomputing them.
 

@@ -1,4 +1,5 @@
 import json
+import time
 from decimal import Decimal
 from pathlib import Path
 
@@ -40,6 +41,15 @@ def test_long_text_is_shortened_in_the_error() -> None:
     assert f"«{text[:40]}…»" in str(error.value)
 
 
+def test_long_runs_of_spaces_are_rejected_quickly() -> None:
+    # Regression: adjacent runs of spaces in the pattern took quadratic time (seconds here).
+    start = time.perf_counter()
+    for text in ("-" + " " * 10_000 + "x", "€" + " " * 10_000 + "x", "1" + " " * 10_000 + "x"):
+        with pytest.raises(ValueError, match="Importo non valido"):
+            parse_amount_it(text)
+    assert time.perf_counter() - start < 1
+
+
 @pytest.mark.parametrize(
     ("value", "cents"),
     [
@@ -69,9 +79,10 @@ def test_more_than_two_real_decimals_are_rejected(value: float | Decimal) -> Non
 
 
 @pytest.mark.parametrize(
-    "value", [True, False, float("nan"), float("inf"), float("-inf"), Decimal("NaN")]
+    "value",
+    [True, False, float("nan"), float("inf"), float("-inf"), Decimal("NaN"), "12", "1e3", None],
 )
-def test_values_that_are_not_amounts_are_rejected(value: float | Decimal) -> None:
+def test_values_that_are_not_amounts_are_rejected(value: object) -> None:
     with pytest.raises(ValueError, match="Importo non valido"):
         cents_from_number(value)
 

@@ -15,13 +15,14 @@ _MAX_CENTS_NOISE = Decimal("0.0001")  # 0.000001 euros: float noise, not a real 
 _SIGN = "[+\\-\u2212]"  # \u2212 is the typographic minus sign
 _AMOUNT = re.compile(
     rf"""
-    (?: (?P<sign>{_SIGN})? \s* €? | € \s* (?P<sign_after_symbol>{_SIGN}) ) \s*
+    # Each run of spaces follows a sign or a symbol: two adjacent runs would be quadratic.
+    (?: (?: (?P<sign>{_SIGN}) \s* )? (?: € \s* )? | € \s* (?P<sign_after_symbol>{_SIGN}) \s* )
     (?:
         # A dot is a decimal separator only when it is the only separator.
         (?P<dot_units>[0-9]+) \. (?P<dot_decimals>[0-9]{{1,2}})
       | (?P<units>[1-9][0-9]{{0,2}} (?:\.[0-9]{{3}})+ | [0-9]+) (?: , (?P<decimals>[0-9]{{1,2}}) )?
     )
-    \s* €?
+    (?: \s* € )?
     """,
     re.VERBOSE,
 )
@@ -74,9 +75,9 @@ def cents_from_number(value: int | float | Decimal) -> int:
     Accepted: 12 (1200), 12.5 (1250), 12.299999999999999 (1230, binary float noise).
 
     Rejected with ValueError: 12.345 and 50 / 3 (more than two real decimals, D29),
-    booleans, NaN and infinity.
+    booleans, NaN, infinity and any other type (text goes to parse_amount_it).
     """
-    if isinstance(value, bool):
+    if isinstance(value, bool) or not isinstance(value, int | float | Decimal):
         raise ValueError(f"Importo non valido: «{value}»")
     amount = Decimal(repr(value)) if isinstance(value, float) else Decimal(value)
     if not amount.is_finite():
