@@ -138,7 +138,7 @@ erDiagram
     categories {
         int id PK
         text name UK
-        int parent_id FK
+        int parent_id FK "two levels at most"
         enum default_kind "recurring | extraordinary"
         text color
         text icon
@@ -352,13 +352,27 @@ ingestion can be tested without FastAPI.
 | Categories & rules | `GET /api/categories?include_archived=&order=name\|recent`, `POST /api/categories`, `PATCH /api/categories/{id}` (archive, no delete), `/api/rules`, `POST /api/rules/apply?dry_run=true` |
 | Accounts | `GET /api/accounts?order=name\|recent` (read-only) |
 | Import | `POST /api/import/excel` (multipart: `file`, `dry_run`, `year`, `mapping`, `selected`, `expected_sha256`), `POST /api/import/bank-statement?account=&format=pdf\|csv&dry_run=`, `GET /api/import/batches`, `DELETE /api/import/batches/{id}` |
-| Stats | `/api/stats/summary`, `/by-category`, `/trend`, `/kind-split` |
+| Stats | `GET /api/stats/summary?month=YYYY-MM`; `/by-category`, `/trend`, `/kind-split` with `?from=YYYY-MM&to=YYYY-MM` (whole months, inclusive) |
 | Investments | `/api/investments/snapshots`, `/api/investments/performance` |
 | Sync | `POST /api/sync/bank`, `GET /api/sync/status` (phase 3) |
 | Export | `GET /api/export?format=xlsx\|csv` |
 | Backups | `GET /api/backups` (status and list), `POST /api/backups` (back up now) |
 
-Spending stats always exclude `is_transfer = true` and, by default, income.
+Spending stats always exclude `is_transfer = true` and income. The calculations
+(D28) are defined in design §11.1; in short:
+
+- **Average:** the 12 months before the selected one, counting only months with
+  at least one expense. An empty month means missing data, not zero spending.
+- **Previous month:** always the whole month. A missing comparison is `null`
+  in the API and "n/d" in the UI, never 0.
+- **By category:** totals roll up to the parent category, with a breakdown by
+  child. Categories have two levels at most.
+- **No silent exclusions:** expenses without a category or a kind go into the
+  "Da categorizzare" and "Non definito" groups.
+- **Trend:** the 12 months ending with the selected one; empty months are 0.
+- **Refunds:** from phase 2, a positive amount in an expense category reduces
+  that category in the month it arrives. In phase 1 positive amounts are
+  excluded, and a negative amount in the Excel file is a blocking error.
 
 Phase 1 decisions (D27):
 
