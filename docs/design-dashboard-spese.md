@@ -91,6 +91,7 @@ Un'applicazione personale (mono-utente) che:
 | D25 | **[DECISO]** (15/12/2026) **L'app si usa solo dal PC; l'uso dal telefono (accesso LAN con login obbligatorio) è un nice to have rimandato alla fase 6, dopo tutte le altre fasi.** Fino ad allora l'app rifiuta di avviarsi con `LISTEN_LAN=true`. La DoD dell'MVP chiede l'inserimento manuale funzionante dal PC (sez. 14). | Scelta del committente: userà l'app solo dal PC. L'MVP si accorcia di una PR ad alto rischio (login), e nessuna parte dell'app resta raggiungibile dalla rete senza login (sez. 13). |
 | D26 | **[DECISO]** (15/12/2026, issue #5) **Reimport dell'Excel e controllo dei totali** (dettagli in sez. 8.1 e 9): (a) lo stesso file **non si rifiuta**: l'anteprima mostra le voci già importate e la conferma è disabilitata se non c'è nulla di nuovo; (b) controllo **bloccante** sulle voci lette (somma per mese e sezione = totale `SUM` del file) e **avviso** nel dry run sul totale per mese nel DB; (c) il controllo blocca solo sui mesi da importare e sui mesi esclusi in cui si seleziona almeno una voce; sugli altri mesi esclusi è un avviso; (d) le voci D23 già importate si riconoscono e non sono riselezionabili; (e) le voci nel DB non più presenti nel file si segnalano, senza cancellazioni automatiche; (f) `dedup_hash` si calcola una volta all'import e non cambia con le modifiche dell'utente. | Il caso tipico è importare l'Excel per provare l'app e reimportarlo aggiornato al taglio (D19): deve aggiungere solo le voci nuove (D22) senza doppioni né falsi blocchi. Il controllo sulle voci lette valida il parser in modo indipendente dal DB; quello sul DB va per mese, perché dopo l'import le voci si ricategorizzano e la sezione di origine non si ricostruisce più dalla categoria. Niente cancellazioni automatiche, per non perdere categorie e note scelte a mano. |
 | D27 | **[DECISO]** (15/12/2026, issue #6) **API della fase 1** (elenco in sez. 12): (a) `GET /api/accounts` in sola lettura, niente gestione dei conti dall'interfaccia; (b) `GET /api/backups` (stato ed elenco) e `POST /api/backups` (backup subito), ripristino **solo manuale** con l'app chiusa (README); (c) import Excel **stateless**: la conferma ricarica il file con gli stessi parametri e il server verifica che lo sha256 sia quello del dry run, nessun file salvato su disco; (d) con `PATCH /api/transactions/{id}` sono sempre modificabili categoria, tipo, esercente, note e `is_transfer`; data, importo, conto e `description_raw` **solo per `source = manual`** (comprese le voci D23), senza ricalcolare `dedup_hash` (D26); (e) "ultime usate" e "ultimo conto usato" calcolati lato server dalla transazione `manual` più recente, senza colonne nuove; (f) l'inserimento manuale non scarta doppioni (sez. 9, passo 2 non applicato). | (a) e (b): servono alle viste della fase 1 senza lavoro in più; il backup è la mitigazione principale (sez. 16) e l'utente deve poterlo verificare, mentre ripristinare un DB in uso dall'app è rischioso. (c): niente dati reali lasciati su disco; il file è piccolo. (d): per le voci manuali la sorgente è l'utente stesso; le voci Excel si correggono nel file e si reimportano (D26), quelle bancarie restano come le dà la banca, altrimenti si rompe il confronto (data, importo) della sez. 9, passo 5. (e): calcolo semplice e testabile, pronto per la fase 6 (D25). (f): due spese identiche inserite a mano (due caffè) sono intenzionali. |
+| D28 | **[DECISO]** (21/12/2026, issue #7) **Calcoli delle statistiche** (definizioni in sez. 11.1): (a) la **media** usa i 12 mesi prima di quello selezionato, contando solo quelli con almeno una spesa; (b) la ripartizione somma le sottocategorie sulla **categoria padre**, con il dettaglio delle figlie; le categorie hanno **al massimo due livelli**; (c) un **rimborso** (importo positivo in una categoria di spesa) riduce la spesa di quella categoria nel mese in cui arriva: si realizza in **fase 2**, insieme all'attributo "categoria di entrata"; nella fase 1 gli importi positivi sono solo esclusi; (d) gruppi **"Da categorizzare"** e **"Non definito"**, nessuna spesa esclusa in silenzio; (e) confronto sempre con il **mese precedente intero**; se manca il termine di confronto si mostra "n/d"; (f) i movimenti `pending` contano; (g) la Panoramica si sceglie per **mese**, e `from`/`to` delle statistiche sono mesi interi; (h) un **importo negativo nell'Excel** è un errore bloccante (sez. 8.1). | (a): con affitto e abbonamenti un mese a zero indica dati non ancora importati, e abbasserebbe la media senza avvisare. (b): "Casa" senza l'affitto trarrebbe in inganno; due livelli bastano e semplificano query e interfaccia. (c): una cena da 100 € di cui 75 € rimborsati è costata 25 €; nella fase 1 non ci sono importi positivi (il form registra spese, l'Excel contiene solo uscite), quindi l'attributo può aspettare la migrazione della fase 2. (d): la somma dei gruppi coincide sempre con il totale. (e): lo stesso intervallo di giorni non è calcolabile sulle voci dell'Excel, e le spese bancarie arrivano solo con l'estratto. (f): sono soldi già spesi. (g): le voci dell'Excel stanno tutte al giorno 1, quindi un intervallo che inizia a metà mese le perderebbe. (h): il file del committente non ne contiene; accettarlo richiederebbe di anticipare (c). |
 
 ---
 
@@ -178,7 +179,7 @@ Convenzioni:
 |-------|------|------|
 | id | int PK | |
 | name | text unique | |
-| parent_id | int FK nullable | sottocategorie (es. Casa → Affitto) |
+| parent_id | int FK nullable | sottocategorie (es. Casa → Affitto); al massimo **due livelli**: una categoria con un padre non può avere figlie (D28) |
 | default_kind | enum | `recurring` / `extraordinary` — default ereditato dalle transazioni |
 | color, icon | text | per la dashboard |
 | archived | bool | non si cancella una categoria usata, si archivia |
@@ -283,7 +284,7 @@ Deve essere possibile **annullare un batch**: si cancellano le transazioni creat
 - Parser a **blocchi orizzontali**. In `config.yaml`: colonna di partenza, larghezza del blocco (10), riga del mese (1), riga delle sezioni (2), riga delle intestazioni (3), prima riga dati (4), nomi delle sezioni e loro mapping. Il parser **verifica** che le intestazioni trovate corrispondano alla configurazione e si ferma con un errore chiaro se il layout è cambiato.
 - **Anno:** chiesto nella schermata di import (default: anno di creazione del file letto dalle proprietà del documento, altrimenti anno corrente). Ogni anno sarà presumibilmente un file separato con lo stesso layout.
 - **Date:** `booking_date` = primo giorno del mese, `date_precision = 'month'`. Le statistiche mensili restano corrette; le viste per giorno mostrano "data non specificata".
-- **Segno:** gli importi del file sono positivi ma sono uscite → salvati negativi.
+- **Segno:** gli importi del file sono positivi ma sono uscite → salvati negativi. Un **importo negativo** nel file è un errore che indica la cella (D28): blocca negli stessi mesi del controllo dei totali (vedi sotto), negli altri è un avviso. Si corregge il file e si ricarica.
 - **Data di taglio (D19):** si importano solo i mesi **prima** della data di taglio. Le voci dei mesi successivi vengono mostrate nell'anteprima come "escluse (coperte dall'estratto conto)"; l'utente può selezionarne singole voci da importare comunque, per esempio spese in contanti che la banca non vede (importate come `source = manual` sul conto **"Contanti"**, D23, e legate comunque al batch, così annullando l'import spariscono anche loro).
 - **Controllo dei totali (D26):**
   - **bloccante, sulle voci lette:** per ogni mese e sezione, la somma delle voci **lette dal file** (non solo di quelle nuove) deve coincidere con il totale calcolato dal file (valori in cache delle celle di riga 14). Valida il parser ed è indipendente da quanto c'è già nel DB. Una differenza blocca il commit e viene mostrata nel dry run;
@@ -437,11 +438,11 @@ In ordine di applicazione:
 ## 11. Dashboard e interfaccia
 
 **Viste principali:**
-1. **Panoramica (mese corrente, selettore periodo)**
+1. **Panoramica (selettore del mese, default mese corrente)** — calcoli in sez. 11.1
    - Totale spese del mese; differenza rispetto al mese precedente e alla media degli ultimi 12 mesi.
-   - Ripartizione per categoria (barre orizzontali o ciambella), cliccabile → elenco filtrato.
+   - Ripartizione per categoria (barre orizzontali: dalla fase 2 un totale può essere negativo, D28), cliccabile → elenco filtrato.
    - Ricorrenti vs straordinarie (totali e percentuale).
-   - Andamento mensile (barre impilate per categoria, ultimi 12 mesi).
+   - Andamento mensile (barre impilate per categoria, 12 mesi fino a quello selezionato).
    - Badge "Da categorizzare" e "Possibili duplicati"; avvisi (consenso bancario in scadenza, sync fallita, eventi Trade Republic sconosciuti).
 2. **Transazioni**: tabella con filtri (periodo, categoria, tipo, conto, sorgente, testo), modifica inline della categoria, azioni in blocco.
 3. **Aggiungi spesa**: form rapido (sez. 8.5), raggiungibile con un pulsante sempre visibile su mobile.
@@ -450,7 +451,35 @@ In ordine di applicazione:
 6. **Investimenti** (fase 4): valore del portafoglio nel tempo vs capitale versato, guadagno assoluto e %, ultimo aggiornamento e sorgente.
 7. **Impostazioni**: conti, connessioni bancarie, export, backup.
 
-Le statistiche di spesa escludono sempre `is_transfer = true` e, per default, le entrate.
+Le statistiche di spesa escludono sempre `is_transfer = true` e le entrate. I calcoli sono definiti qui sotto.
+
+### 11.1 Definizione dei calcoli (D28)
+
+**Transazioni considerate**
+- `is_transfer = false`, con qualsiasi `status` (anche `pending`) e anche se la categoria è archiviata.
+- Il mese è quello di `booking_date`.
+- **Fase 1:** solo `amount_cents < 0`. Gli importi positivi sono esclusi.
+- **Dalla fase 2:** un importo positivo in una categoria di spesa è un rimborso e riduce la spesa di quella categoria e del suo tipo, nel mese in cui arriva (anche se la spesa è di un mese precedente). Restano esclusi gli importi positivi senza categoria o in una categoria di entrata (es. Interessi, Premi e cashback), riconosciuta da un attributo della categoria aggiunto con la migrazione di quella fase.
+- La spesa si espone come centesimi **positivi** (`spent_cents`); nella fase 2 il totale di una categoria può diventare negativo.
+
+**Totale del mese e confronti**
+- **Mese precedente:** il mese di calendario precedente, **intero**, anche quando il mese selezionato è in corso; in quel caso l'interfaccia mostra l'etichetta "mese in corso" accanto alle differenze.
+- **Media:** somma delle spese nei 12 mesi di calendario **prima** di quello selezionato (escluso), divisa per il numero di quei mesi con **almeno una spesa**; arrotondata al centesimo. L'API restituisce anche il numero di mesi usati, che l'interfaccia mostra (es. "media di 7 mesi").
+- **Differenza:** totale del mese − termine di confronto (positiva = si è speso di più); percentuale calcolata sul termine di confronto, con un decimale.
+- **Termine di confronto mancante** (mese precedente senza spese, nessun mese utile per la media): totale di confronto, differenza e percentuale sono `null` nell'API e "n/d" nell'interfaccia, mai 0.
+
+**Ripartizione per categoria**
+- Una voce per **categoria padre**, che comprende le sue figlie. Il dettaglio elenca le figlie e, se ci sono spese assegnate direttamente al padre, una voce a parte (es. "Casa (senza sottocategoria)"): la somma del dettaglio è uguale al totale del padre.
+- Le spese senza categoria formano il gruppo **"Da categorizzare"**.
+- Il clic apre Transazioni filtrate per categoria e mese; il filtro su una categoria padre **include le figlie**. L'elenco può contenere anche trasferimenti ed entrate di quella categoria, che non entrano nel totale.
+- Un gruppo con totale negativo (dalla fase 2) si mostra negativo e senza percentuale.
+
+**Ricorrenti vs straordinarie**
+- Tipo effettivo: `kind` della transazione, altrimenti `default_kind` della sua categoria, altrimenti gruppo **"Non definito"**.
+- Percentuali sul totale delle spese, "Non definito" compreso.
+
+**Andamento mensile**
+- I 12 mesi che **finiscono con quello selezionato, compreso**, per categoria padre (più "Da categorizzare"); i mesi senza spese valgono 0.
 
 ## 12. API REST (bozza)
 
@@ -480,9 +509,9 @@ GET    /api/import/batches
 DELETE /api/import/batches/{id}              # annulla un import
 
 GET    /api/stats/summary?month=YYYY-MM
-GET    /api/stats/by-category?from=&to=
-GET    /api/stats/trend?from=&to=&granularity=month
-GET    /api/stats/kind-split?from=&to=
+GET    /api/stats/by-category?from=YYYY-MM&to=YYYY-MM   # mesi interi, estremi compresi (D28)
+GET    /api/stats/trend?from=YYYY-MM&to=YYYY-MM&granularity=month
+GET    /api/stats/kind-split?from=YYYY-MM&to=YYYY-MM
 
 GET|POST /api/investments/snapshots
 GET    /api/investments/performance?from=&to=
@@ -497,6 +526,8 @@ POST   /api/backups                          # backup subito; il ripristino è s
 ```
 
 `order=recent` ordina per la transazione `source = manual` più recente (sez. 8.5); a parità, e senza inserimenti manuali, ordine alfabetico.
+
+In `GET /api/transactions` i parametri `from`/`to` restano date; `category` su una categoria padre include le figlie (D28).
 
 ## 13. Sicurezza e privacy
 
