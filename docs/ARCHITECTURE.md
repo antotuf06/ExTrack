@@ -111,6 +111,14 @@ Excel batch) and confirm is disabled when nothing is new. DB items no longer
 in the file are listed as a warning and never deleted automatically.
 `dedup_hash` is computed once at import and never recomputed on user edits.
 
+**Reading amounts and text (D29).** `ingestion/parsing.py` holds the shared
+rules (design §7). Decimals may follow a comma or, when it is the only
+separator, a dot: `12,50` and `12.50` are equal, while `1.234` is 1234 €. The
+cases live in `backend/tests/fixtures/amounts_it.json`: the manual form will
+follow the same rules, and its tests will reuse that file. Text comparison ignores case
+and extra spaces, but not accents. Stored hashes depend on it, so changing it
+means recomputing them.
+
 ---
 
 ## 4. Data model
@@ -326,6 +334,7 @@ backend/
     models/          SQLAlchemy models (Base with naming convention)
     ingestion/
       adapters/      one module per source → RawTransaction
+      parsing.py     Italian amounts, month names, text normalization
       pipeline       normalize → dedup → categorize → save
     services/        stats, rules engine, export, backup
     jobs/            APScheduler jobs

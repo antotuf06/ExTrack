@@ -72,7 +72,7 @@ Prima di dichiarare finito un lavoro: test e lint devono passare.
 ## Regole di dominio (non negoziabili)
 
 - **Importi in centesimi interi** (`amount_cents: int`), mai float. Negativo = uscita, positivo = entrata.
-- Date ISO 8601, fuso `Europe/Rome`. Parsing input in formato italiano: `gg/mm/aaaa`, `1.234,56`, `€`.
+- Date ISO 8601, fuso `Europe/Rome`. Parsing input in formato italiano: `gg/mm/aaaa`, `1.234,56`, `€`; negli importi anche il punto decimale (`12.50`), con le regole di D29.
 - `description_raw` conserva il testo originale della sorgente e non va mai modificato. Unica eccezione: le transazioni `source = manual`, dove la sorgente è l'utente (D27).
 - Gli adapter producono `RawTransaction` e **non scrivono mai direttamente sul DB**: tutto passa dalla pipeline di ingestione.
 - La dashboard legge solo dal DB, mai dalle sorgenti esterne.
